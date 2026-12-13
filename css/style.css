@@ -892,6 +892,31 @@ select:focus {
   margin-bottom: 2px;
 }
 
+.pdf-loan-pair {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  margin-top: 6px;
+}
+
+.pdf-loan-pair td {
+  vertical-align: top;
+}
+
+.loan-panels {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  min-width: 0;
+}
+
+@media (min-width: 720px) {
+  .loan-panels {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+}
+
 .pdf-condition-table,
 .pdf-schedule-table,
 .pdf-scenario-table {

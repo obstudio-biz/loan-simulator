@@ -23,7 +23,7 @@
   const PDF_CHART_WIDTH = 720;
   const PDF_CHART_HEIGHT = 400;
   const PDF_MAX_RASTER_EDGE_PX = 3200;
-  const PDF_BUILD = "20261213h";
+  const PDF_BUILD = "20261213i";
 
   function html2canvasScale() {
     return PDF_HTML_CAPTURE_SCALE;
@@ -462,30 +462,23 @@
         <div class="pdf-doc__title">バナローン 試算結果サマリー</div>
         <div class="pdf-doc__subtitle">${escapeHtml(todayLabel())}</div>
 
-        <div class="pdf-conditions pdf-conditions--acquisition">
-          <div>
-            <div class="pdf-doc__section-title">取得条件</div>
-            ${conditionTable(buildAcquisitionRows(input))}
-          </div>
-        </div>
+        <div class="pdf-doc__section-title">取得条件</div>
+        ${conditionTable(buildAcquisitionRows(input))}
         ${
           input.dual
-            ? `<div class="pdf-conditions pdf-conditions--loans">
-            <div>
-              <div class="pdf-doc__section-title">ローン1</div>
-              ${conditionTable(buildTermRows(input))}
-            </div>
-            <div>
-              <div class="pdf-doc__section-title">ローン2</div>
-              ${conditionTable(buildLoan2TermRows(input))}
-            </div>
-          </div>`
-            : `<div class="pdf-conditions pdf-conditions--acquisition">
-            <div>
-              <div class="pdf-doc__section-title">借入条件</div>
-              ${conditionTable(buildTermRows(input))}
-            </div>
-          </div>`
+            ? `<table class="pdf-loan-pair" style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:6px;">
+            <tr>
+              <td style="width:50%;vertical-align:top;padding:0 5px 0 0;">
+                <div class="pdf-doc__section-title">ローン1</div>
+                ${conditionTable(buildTermRows(input))}
+              </td>
+              <td style="width:50%;vertical-align:top;padding:0 0 0 5px;">
+                <div class="pdf-doc__section-title">ローン2</div>
+                ${conditionTable(buildLoan2TermRows(input))}
+              </td>
+            </tr>
+          </table>`
+            : `<div class="pdf-doc__section-title">借入条件</div>${conditionTable(buildTermRows(input))}`
         }
 
         <div class="pdf-doc__section-title">試算サマリー</div>
