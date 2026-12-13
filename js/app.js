@@ -476,7 +476,16 @@
       btn.textContent = "PDFを作成中...";
       try {
         const snapshot = buildPdfInputSnapshot(latestInput.state, latestInput.calcInput);
-        await window.LoanPdf.exportSchedulePdf({ rows: latestResult.rows, summary: latestResult.summary, input: snapshot });
+        const result = await window.LoanPdf.exportSchedulePdf({
+          rows: latestResult.rows,
+          summary: latestResult.summary,
+          input: snapshot,
+        });
+        if (result && result.method === "share") {
+          showStatus("共有シートから OneDrive など保存先を選べます。");
+        } else if (result && result.method === "download") {
+          showStatus("PDFを保存しました。共有から OneDrive に送れます。");
+        }
       } catch (e) {
         console.error(e);
         alert("PDFの作成に失敗しました。もう一度お試しください。");

@@ -4,6 +4,8 @@
  * jsPDF単体では日本語フォントを標準搭載していないため文字化けする。
  * そのため html2canvas でOfficeBananaカラーのHTMLをスナップショットし、
  * 画像としてjsPDFのページに配置する方式を採用している（サーバー不要・日本語も正しく表示される）。
+ * ファイルサイズ: PDF上の表示サイズより巨大なピクセル画像をそのまま埋め込むと十数MBになるため、
+ * A4印刷向けの解像度（約144dpi）にいったん縮小してからJPEG化する。
  *
  * 1ページ目: 結果サマリー（取得条件・借入条件・試算カード・金利上昇シナリオ比較・残高推移グラフ）
  * 2ページ目: 年次償還表（月次360行は1枚に収まらないため年次集計）
@@ -13,6 +15,42 @@
 
   const DISCLAIMER = "本試算は概算です。実際の金融機関の計算・契約条件とは異なる場合があります。";
   const PDF_WIDTH_PX = 720;
+  /** A4に貼る画像の実効解像度（pt→px は 72dpi 基準） */
+  const PDF_RASTER_DPI = 144;
+  const PDF_JPEG_QUALITY = 0.78;
+  const PDF_HTML_CAPTURE_SCALE = 1;
+  const PDF_CHART_WIDTH = 520;
+  const PDF_CHART_HEIGHT = 280;
+  const PDF_MAX_RASTER_EDGE_PX = 2000;
+
+  function html2canvasScale() {
+    return PDF_HTML_CAPTURE_SCALE;
+  }
+
+  function rasterizeCanvasForPdfPage(canvas, imgWidthPt, imgHeightPt) {
+    const pxPerPt = PDF_RASTER_DPI / 72;
+    let targetW = Math.max(1, Math.round(imgWidthPt * pxPerPt));
+    let targetH = Math.max(1, Math.round(imgHeightPt * pxPerPt));
+    const edgeCap = Math.min(1, PDF_MAX_RASTER_EDGE_PX / Math.max(targetW, targetH));
+    targetW = Math.max(1, Math.round(targetW * edgeCap));
+    targetH = Math.max(1, Math.round(targetH * edgeCap));
+
+    if (canvas.width === targetW && canvas.height === targetH) {
+      return canvas.toDataURL("image/jpeg", PDF_JPEG_QUALITY);
+    }
+
+    const out = document.createElement("canvas");
+    out.width = targetW;
+    out.height = targetH;
+    const ctx = out.getContext("2d");
+    if (!ctx) return canvas.toDataURL("image/jpeg", PDF_JPEG_QUALITY);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, targetW, targetH);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(canvas, 0, 0, targetW, targetH);
+    return out.toDataURL("image/jpeg", PDF_JPEG_QUALITY);
+  }
 
   function escapeHtml(str) {
     return String(str).replace(/[&<>"']/g, (c) => ({
@@ -237,7 +275,7 @@
 
   function renderFallbackBalanceChart(rows) {
     if (!rows || !rows.length) return "";
-    return renderOffscreenChart(680, 400, {
+    return renderOffscreenChart(PDF_CHART_WIDTH, PDF_CHART_HEIGHT, {
       type: "line",
       data: {
         labels: rows.map((r) => r.month),
@@ -282,7 +320,7 @@
   function renderFallbackBreakdownChart(rows) {
     if (!rows || !rows.length) return "";
     const yearGroups = groupByYear(rows);
-    return renderOffscreenChart(680, 400, {
+    return renderOffscreenChart(PDF_CHART_WIDTH, PDF_CHART_HEIGHT, {
       type: "bar",
       data: {
         labels: yearGroups.map((_, idx) => `${idx + 1}年目`),
@@ -330,6 +368,14 @@
       }
     }
     return fallbackFn(rows);
+  }
+
+  /** PDF用: Retinaの画面キャンバス（巨大PNG）を避け、固定サイズで再描画する */
+  function captureChartsForPdf(rows) {
+    return {
+      balanceUrl: renderFallbackBalanceChart(rows),
+      breakdownUrl: renderFallbackBreakdownChart(rows),
+    };
   }
 
   function chartColumnHtml(title, dataUrl, alt) {
@@ -490,7 +536,44 @@
     const imgHeight = canvas.height * scale;
     const x = margin + (maxWidth - imgWidth) / 2;
     const y = margin;
-    doc.addImage(canvas.toDataURL("image/png"), "PNG", x, y, imgWidth, imgHeight);
+    const dataUrl = rasterizeCanvasForPdfPage(canvas, imgWidth, imgHeight);
+    doc.addImage(dataUrl, "JPEG", x, y, imgWidth, imgHeight, undefined, "FAST");
+  }
+
+  function isIOS() {
+    const ua = global.navigator && global.navigator.userAgent ? global.navigator.userAgent : "";
+    return /iPad|iPhone|iPod/.test(ua) || (global.navigator.platform === "MacIntel" && global.navigator.maxTouchPoints > 1);
+  }
+
+  async function savePdfDocument(doc, filename) {
+    const blob = doc.output("blob");
+    if (!(blob instanceof Blob) || blob.size < 100) {
+      throw new Error("PDF blob invalid");
+    }
+    const file = new File([blob], filename, { type: "application/pdf" });
+
+    if (isIOS() && global.navigator.share && global.navigator.canShare) {
+      try {
+        if (global.navigator.canShare({ files: [file] })) {
+          await global.navigator.share({ files: [file], title: "バナローン" });
+          return { method: "share" };
+        }
+      } catch (e) {
+        if (e && e.name === "AbortError") return { method: "share-cancel" };
+      }
+    }
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.rel = "noopener";
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.setTimeout(() => URL.revokeObjectURL(url), 120000);
+    return { method: "download" };
   }
 
   function waitForImages(root) {
@@ -511,7 +594,7 @@
     await waitForImages(container);
     const target = container.firstElementChild || container;
     return global.html2canvas(target, {
-      scale: 2,
+      scale: html2canvasScale(),
       backgroundColor: "#ffffff",
       useCORS: true,
       logging: false,
@@ -524,7 +607,7 @@
     }
 
     const { jsPDF } = global.jspdf;
-    const doc = new jsPDF({ unit: "pt", format: "a4" });
+    const doc = new jsPDF({ unit: "pt", format: "a4", compress: true });
     const pageWidth = doc.internal.pageSize.getWidth();
     const pageHeight = doc.internal.pageSize.getHeight();
     const margin = 18;
@@ -538,10 +621,7 @@
     document.body.appendChild(container);
 
     try {
-      const charts = {
-        balanceUrl: captureChartImage("balanceChart", renderFallbackBalanceChart, rows),
-        breakdownUrl: captureChartImage("breakdownChart", renderFallbackBreakdownChart, rows),
-      };
+      const charts = captureChartsForPdf(rows);
       const firstCanvas = await renderHtmlToCanvas(container, buildFirstPageHtml(input, summary, charts));
       addCanvasAsPage(doc, firstCanvas, margin, pageWidth, pageHeight, true);
 
@@ -562,14 +642,17 @@
     const yen = Math.round(Number(amount) || 0);
     const man = yen / 10000;
     const display = Number.isInteger(man) ? man : Math.round(man * 10) / 10;
-    return `${display.toLocaleString("ja-JP")}万`;
+    // カンマ入りだと iPhone の共有先（OneDrive等）で保存エラーになりやすい
+    return `${display}万`;
   }
 
   function formatRateForFilename(rate) {
     const n = Number(rate);
-    if (Number.isNaN(n)) return "-";
-    const trimmed = String(n).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
-    return `${trimmed}%`;
+    if (Number.isNaN(n)) return "0pct";
+    const trimmed = String(n)
+      .replace(/(\.\d*?)0+$/, "$1")
+      .replace(/\.$/, "");
+    return `${trimmed}pct`;
   }
 
   function buildPdfFilename(input) {
@@ -577,8 +660,12 @@
     const amount = formatManYenForFilename(input && input.principal);
     const term = F.formatMonthsToYM(Number(input && input.termMonths) || 0);
     const rate = formatRateForFilename(input && input.annualRate);
-    const safe = (s) => String(s).replace(/[\\/:*?"<>|]/g, "-");
-    return `バナローン_${safe(amount)}_${safe(term)}_${safe(rate)}.pdf`;
+    const safe = (s) =>
+      String(s)
+        .replace(/[\\/:*?"<>|%]/g, "-")
+        .replace(/,/g, "")
+        .replace(/\s+/g, "");
+    return `banaloan_${safe(amount)}_${safe(term)}_${safe(rate)}.pdf`;
   }
 
   async function exportSchedulePdf(args) {
@@ -587,7 +674,7 @@
       return;
     }
     const { doc } = await createSchedulePdf(args);
-    doc.save(buildPdfFilename(args && args.input));
+    return savePdfDocument(doc, buildPdfFilename(args && args.input));
   }
 
   global.LoanPdf = {
@@ -595,5 +682,6 @@
     createSchedulePdf,
     buildFirstPageHtml,
     buildYearlyPageHtml,
+    buildPdfFilename,
   };
 })(window);
