@@ -23,7 +23,7 @@
   const PDF_CHART_WIDTH = 720;
   const PDF_CHART_HEIGHT = 400;
   const PDF_MAX_RASTER_EDGE_PX = 3200;
-  const PDF_BUILD = "20261213g";
+  const PDF_BUILD = "20261213h";
 
   function html2canvasScale() {
     return PDF_HTML_CAPTURE_SCALE;
@@ -462,20 +462,30 @@
         <div class="pdf-doc__title">バナローン 試算結果サマリー</div>
         <div class="pdf-doc__subtitle">${escapeHtml(todayLabel())}</div>
 
-        <div class="pdf-conditions">
+        <div class="pdf-conditions pdf-conditions--acquisition">
           <div>
             <div class="pdf-doc__section-title">取得条件</div>
             ${conditionTable(buildAcquisitionRows(input))}
           </div>
-          <div>
-            <div class="pdf-doc__section-title">${input.dual ? "ローン1" : "借入条件"}</div>
-            ${conditionTable(buildTermRows(input))}
-          </div>
         </div>
         ${
           input.dual
-            ? `<div class="pdf-doc__section-title">ローン2</div>${conditionTable(buildLoan2TermRows(input))}`
-            : ""
+            ? `<div class="pdf-conditions pdf-conditions--loans">
+            <div>
+              <div class="pdf-doc__section-title">ローン1</div>
+              ${conditionTable(buildTermRows(input))}
+            </div>
+            <div>
+              <div class="pdf-doc__section-title">ローン2</div>
+              ${conditionTable(buildLoan2TermRows(input))}
+            </div>
+          </div>`
+            : `<div class="pdf-conditions pdf-conditions--acquisition">
+            <div>
+              <div class="pdf-doc__section-title">借入条件</div>
+              ${conditionTable(buildTermRows(input))}
+            </div>
+          </div>`
         }
 
         <div class="pdf-doc__section-title">試算サマリー</div>

@@ -882,6 +882,16 @@ select:focus {
   align-items: start;
 }
 
+.pdf-conditions--acquisition {
+  grid-template-columns: 1fr;
+  margin-bottom: 2px;
+}
+
+.pdf-conditions--loans {
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 2px;
+}
+
 .pdf-condition-table,
 .pdf-schedule-table,
 .pdf-scenario-table {
