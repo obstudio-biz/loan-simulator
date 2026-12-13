@@ -15,13 +15,14 @@
 
   const DISCLAIMER = "本試算は概算です。実際の金融機関の計算・契約条件とは異なる場合があります。";
   const PDF_WIDTH_PX = 720;
-  /** A4に貼る画像の実効解像度（pt→px は 72dpi 基準） */
-  const PDF_RASTER_DPI = 144;
-  const PDF_JPEG_QUALITY = 0.78;
-  const PDF_HTML_CAPTURE_SCALE = 1;
-  const PDF_CHART_WIDTH = 520;
-  const PDF_CHART_HEIGHT = 280;
-  const PDF_MAX_RASTER_EDGE_PX = 2000;
+  /** A4に貼る画像の実効解像度（pt→px は 72dpi 基準）。144だと文字が粗く見えるため高めに取る */
+  const PDF_RASTER_DPI = 220;
+  const PDF_JPEG_QUALITY = 0.88;
+  /** 縮小せず引き伸ばすとボケるので、目標DPI以上のピクセル数で撮る（720×2.5 ≒ 1800px） */
+  const PDF_HTML_CAPTURE_SCALE = 2.5;
+  const PDF_CHART_WIDTH = 680;
+  const PDF_CHART_HEIGHT = 380;
+  const PDF_MAX_RASTER_EDGE_PX = 2800;
 
   function html2canvasScale() {
     return PDF_HTML_CAPTURE_SCALE;
@@ -537,7 +538,7 @@
     const x = margin + (maxWidth - imgWidth) / 2;
     const y = margin;
     const dataUrl = rasterizeCanvasForPdfPage(canvas, imgWidth, imgHeight);
-    doc.addImage(dataUrl, "JPEG", x, y, imgWidth, imgHeight, undefined, "FAST");
+    doc.addImage(dataUrl, "JPEG", x, y, imgWidth, imgHeight, undefined, "MEDIUM");
   }
 
   function isIOS() {
