@@ -23,7 +23,7 @@
   const PDF_CHART_WIDTH = 720;
   const PDF_CHART_HEIGHT = 400;
   const PDF_MAX_RASTER_EDGE_PX = 3200;
-  const PDF_BUILD = "20261213i";
+  const PDF_BUILD = "20261213j";
 
   function html2canvasScale() {
     return PDF_HTML_CAPTURE_SCALE;

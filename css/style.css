@@ -903,20 +903,6 @@ select:focus {
   vertical-align: top;
 }
 
-.loan-panels {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 12px;
-  min-width: 0;
-}
-
-@media (min-width: 720px) {
-  .loan-panels {
-    grid-template-columns: 1fr 1fr;
-    align-items: start;
-  }
-}
-
 .pdf-condition-table,
 .pdf-schedule-table,
 .pdf-scenario-table {
