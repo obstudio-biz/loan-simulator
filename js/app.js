@@ -323,12 +323,27 @@
   }
 
   // ---------------- 描画 ----------------
+  function summaryCardHtml(c) {
+    const accent = c.accent ? " summary-card--accent" : "";
+    return `
+      <div class="summary-card${accent}">
+        <div class="summary-card__label">${c.label}</div>
+        ${c.hint ? `<div class="summary-card__hint">${c.hint}</div>` : ""}
+        <div class="summary-card__value">${c.value}</div>
+      </div>
+    `;
+  }
+
+  function summaryCardsHtml(cards) {
+    return cards.map(summaryCardHtml).join("");
+  }
+
   function renderSummary(state, calcInput, result) {
     const { summary } = result;
     const dual = !!calcInput.dual;
     const parts = result.parts || [];
-    const loan1Pay = parts[0] && parts[0].summary ? parts[0].summary.firstPayment : null;
-    const loan2Pay = parts[1] && parts[1].summary ? parts[1].summary.firstPayment : null;
+    const s1 = parts[0] && parts[0].summary ? parts[0].summary : null;
+    const s2 = parts[1] && parts[1].summary ? parts[1].summary : null;
     const isEqualPayment = !dual && state.repaymentType === "equalPayment";
     const hasVariability =
       dual ||
@@ -336,49 +351,93 @@
       calcInput.prepayments.some((p) => p.type === "reducePayment") ||
       state.repaymentType === "equalPrincipal";
 
-    const cards = [{ label: dual ? "借入合計" : "借入金額", value: F.formatYen(calcInput.principal) }];
-    if (dual) {
-      cards.push(
-        { label: "ローン1 毎月返済（初回）", value: F.formatYen(loan1Pay) },
-        { label: "ローン2 毎月返済（初回）", value: F.formatYen(loan2Pay) },
-        { label: "合計 毎月返済（初回）", value: F.formatYen(summary.firstPayment) }
-      );
+    let html;
+    if (dual && s1 && s2) {
+      const loan1Cards = [
+        { label: "借入金額", value: F.formatYen(calcInput.loan1.principal) },
+        { label: "毎月の返済額（初回）", value: F.formatYen(s1.firstPayment) },
+        { label: "総返済額", value: F.formatYen(s1.totalPayment) },
+      ];
+      const loan2Cards = [
+        { label: "借入金額", value: F.formatYen(calcInput.loan2.principal) },
+        { label: "毎月の返済額（初回）", value: F.formatYen(s2.firstPayment) },
+        { label: "総返済額", value: F.formatYen(s2.totalPayment) },
+      ];
+      const totalCards = [
+        {
+          label: "月額返済の合計（初回）",
+          hint: "ローン1 + ローン2",
+          value: F.formatYen(summary.firstPayment),
+          accent: true,
+        },
+        {
+          label: "総返済額の合計",
+          hint: "ローン1 + ローン2",
+          value: F.formatYen(summary.totalPayment),
+          accent: true,
+        },
+        { label: "総利息の合計", value: F.formatYen(summary.totalInterest) },
+        {
+          label: "完済までの期間",
+          value: summary.payoffMonth ? `${F.formatMonthsToYM(summary.payoffMonth)}　・${summary.payoffMonth}回` : "-",
+        },
+      ];
+      const yieldPct = grossYield(state);
+      if (yieldPct != null) {
+        totalCards.push({ label: "表面利回り", hint: "年額家賃 ÷ 取得費用", value: F.formatPercent(yieldPct) });
+      }
+      const ratio = repaymentRatio(summary, state.monthlyRent);
+      if (ratio != null) {
+        totalCards.push({ label: "返済比率", value: F.formatRatio(ratio) });
+      }
+
+      html = `
+        <div class="summary-stack">
+          <section class="summary-loan-block">
+            <h3 class="summary-loan-block__title">ローン1</h3>
+            <div class="summary-grid summary-grid--loan">${summaryCardsHtml(loan1Cards)}</div>
+          </section>
+          <section class="summary-loan-block">
+            <h3 class="summary-loan-block__title">ローン2</h3>
+            <div class="summary-grid summary-grid--loan">${summaryCardsHtml(loan2Cards)}</div>
+          </section>
+          <section class="summary-loan-block summary-loan-block--total">
+            <h3 class="summary-loan-block__title">合計サマリー</h3>
+            <div class="summary-grid summary-grid--total">${summaryCardsHtml(totalCards)}</div>
+          </section>
+        </div>
+      `;
     } else {
-      cards.push({
-        label: isEqualPayment && !hasVariability ? "毎月の返済額" : "毎月の返済額（初回）",
-        value: F.formatYen(summary.firstPayment),
-      });
+      const cards = [
+        { label: "借入金額", value: F.formatYen(calcInput.principal) },
+        {
+          label: isEqualPayment && !hasVariability ? "毎月の返済額" : "毎月の返済額（初回）",
+          value: F.formatYen(summary.firstPayment),
+        },
+      ];
       if (!isEqualPayment || hasVariability) {
         cards.push({ label: "毎月の返済額（最終回）", value: F.formatYen(summary.lastPayment) });
       }
-    }
-    cards.push(
-      { label: "総返済額", value: F.formatYen(summary.totalPayment) },
-      { label: "総利息", value: F.formatYen(summary.totalInterest) },
-      { label: "完済までの期間", value: summary.payoffMonth ? `${F.formatMonthsToYM(summary.payoffMonth)}　・${summary.payoffMonth}回` : "-" }
-    );
-    const yieldPct = grossYield(state);
-    if (yieldPct != null) {
-      cards.push({ label: "表面利回り", hint: "年額家賃 ÷ 取得費用", value: F.formatPercent(yieldPct) });
-    }
-    const ratio = repaymentRatio(summary, state.monthlyRent);
-    if (ratio != null) {
-      cards.push({ label: "返済比率", value: F.formatRatio(ratio) });
+      cards.push(
+        { label: "総返済額", value: F.formatYen(summary.totalPayment) },
+        { label: "総利息", value: F.formatYen(summary.totalInterest) },
+        {
+          label: "完済までの期間",
+          value: summary.payoffMonth ? `${F.formatMonthsToYM(summary.payoffMonth)}　・${summary.payoffMonth}回` : "-",
+        }
+      );
+      const yieldPct = grossYield(state);
+      if (yieldPct != null) {
+        cards.push({ label: "表面利回り", hint: "年額家賃 ÷ 取得費用", value: F.formatPercent(yieldPct) });
+      }
+      const ratio = repaymentRatio(summary, state.monthlyRent);
+      if (ratio != null) {
+        cards.push({ label: "返済比率", value: F.formatRatio(ratio) });
+      }
+      html = summaryCardsHtml(cards);
     }
 
-    const html = cards
-      .map(
-        (c) => `
-        <div class="summary-card">
-          <div class="summary-card__label">${c.label}</div>
-          ${c.hint ? `<div class="summary-card__hint">${c.hint}</div>` : ""}
-          <div class="summary-card__value">${c.value}</div>
-        </div>
-      `
-      )
-      .join("");
     el("summaryGrid").innerHTML = html;
-    el("summaryGridMobile").innerHTML = html;
   }
 
   function renderScenarioTable(state) {
@@ -418,17 +477,13 @@
       .join("");
   }
 
-  function renderScheduleTable(rows, startMonth) {
-    const wrap = el("scheduleTable");
-    if (!rows.length) {
-      wrap.innerHTML = '<p class="empty-hint">条件を入力すると償還表が表示されます。</p>';
-      return;
+  function renderScheduleYearsHtml(rows, startMonth) {
+    if (!rows || !rows.length) {
+      return '<p class="empty-hint">該当する返済はありません。</p>';
     }
-
     const showDate = !!startMonth;
     const years = window.LoanChart.groupByYear(rows);
-
-    const html = years
+    return years
       .map((yearRows, idx) => {
         const yearNo = idx + 1;
         const startM = yearRows[0].month;
@@ -469,8 +524,37 @@
         `;
       })
       .join("");
+  }
 
-    wrap.innerHTML = html;
+  function renderScheduleTable(result, startMonth, dual) {
+    const wrap = el("scheduleTable");
+    const rows = result && result.rows ? result.rows : [];
+    if (!rows.length) {
+      wrap.innerHTML = '<p class="empty-hint">条件を入力すると償還表が表示されます。</p>';
+      return;
+    }
+
+    if (dual && result.parts && result.parts.length >= 2) {
+      const p1 = result.parts[0].rows || [];
+      const p2 = result.parts[1].rows || [];
+      wrap.innerHTML = `
+        <section class="schedule-block">
+          <h3 class="schedule-block__title">合計（ローン1 + ローン2）</h3>
+          ${renderScheduleYearsHtml(rows, startMonth)}
+        </section>
+        <section class="schedule-block">
+          <h3 class="schedule-block__title">ローン1</h3>
+          ${renderScheduleYearsHtml(p1, startMonth)}
+        </section>
+        <section class="schedule-block">
+          <h3 class="schedule-block__title">ローン2</h3>
+          ${renderScheduleYearsHtml(p2, startMonth)}
+        </section>
+      `;
+      return;
+    }
+
+    wrap.innerHTML = renderScheduleYearsHtml(rows, startMonth);
   }
 
   function buildPdfInputSnapshot(state, calcInput) {
@@ -511,9 +595,17 @@
         latestResult.parts && latestResult.parts[0] && latestResult.parts[0].summary
           ? latestResult.parts[0].summary.firstPayment
           : null,
+      loan1TotalPayment:
+        latestResult.parts && latestResult.parts[0] && latestResult.parts[0].summary
+          ? latestResult.parts[0].summary.totalPayment
+          : null,
       loan2FirstPayment:
         dual && latestResult.parts && latestResult.parts[1] && latestResult.parts[1].summary
           ? latestResult.parts[1].summary.firstPayment
+          : null,
+      loan2TotalPayment:
+        dual && latestResult.parts && latestResult.parts[1] && latestResult.parts[1].summary
+          ? latestResult.parts[1].summary.totalPayment
           : null,
       graceMonths: state.graceMonths,
       graceAnnualRatePercent: state.graceRate,
@@ -539,13 +631,24 @@
 
   function renderLoanAmountReadout(state, calcInput) {
     el("acquisitionCostReadoutValue").textContent = F.formatYen(calcInput.acquisitionCost);
-    el("loanTotalReadoutValue").textContent = F.formatYen(calcInput.principal);
     el("ownFundsReadoutValue").textContent = F.formatYen(calcInput.ownFunds);
-    const formula = el("loanTotalFormula");
-    if (formula) formula.textContent = calcInput.dual ? "ローン1 + ローン2" : "ローン1";
+    const totalRow = el("loanTotalReadoutRow");
+    if (totalRow) {
+      totalRow.hidden = !calcInput.dual;
+      if (calcInput.dual) el("loanTotalReadoutValue").textContent = F.formatYen(calcInput.principal);
+    }
+    const ownFormula = el("ownFundsFormula");
+    if (ownFormula) {
+      ownFormula.textContent = calcInput.dual ? "取得費用 − 借入合計" : "取得費用（物件） − 借入金額";
+    }
     const warning = el("loanAmountWarning");
     const exceeds = totalLoanAmount(state) > calcInput.acquisitionCost && calcInput.acquisitionCost >= 0;
     warning.hidden = !exceeds;
+    if (exceeds) {
+      warning.textContent = calcInput.dual
+        ? "借入合計が取得費用（物件）を超えているため、自己資金は0円として表示しています。"
+        : "借入金額が取得費用（物件）を超えているため、自己資金は0円として表示しています。";
+    }
   }
 
   // ---------------- メイン再計算 ----------------
@@ -562,7 +665,7 @@
     renderScenarioTable(state);
     window.LoanChart.renderBalanceChart("balanceChart", result.rows);
     window.LoanChart.renderBreakdownChart("breakdownChart", result.rows);
-    renderScheduleTable(result.rows, state.startMonth);
+    renderScheduleTable(result, state.startMonth, !!calcInput.dual);
 
     window.LoanShare.saveState(state);
   }
@@ -628,6 +731,7 @@
           rows: latestResult.rows,
           summary: latestResult.summary,
           input: snapshot,
+          parts: latestResult.parts || [],
         });
         if (result && result.method === "share") {
           showStatus(`共有シートから保存できます（約${result.sizeKb || "?"}KB）`);

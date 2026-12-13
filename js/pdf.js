@@ -23,7 +23,7 @@
   const PDF_CHART_WIDTH = 720;
   const PDF_CHART_HEIGHT = 400;
   const PDF_MAX_RASTER_EDGE_PX = 3200;
-  const PDF_BUILD = "20261213j";
+  const PDF_BUILD = "20261213k";
 
   function html2canvasScale() {
     return PDF_HTML_CAPTURE_SCALE;
@@ -151,29 +151,101 @@
     return "毎月の返済額";
   }
 
+  function pdfSummaryItemsHtml(items) {
+    return items
+      .map(
+        ([label, value]) =>
+          `<div class="pdf-summary-item"><div class="label">${escapeHtml(label)}</div><div class="value">${escapeHtml(value)}</div></div>`
+      )
+      .join("");
+  }
+
+  function buildDualAcquisitionHtml(input) {
+    const loan1Extras = [];
+    if (input.graceMonths > 0) {
+      loan1Extras.push([
+        "元金据置",
+        `${input.graceMonths}ヶ月${input.graceRateLabel ? "（据置金利 " + input.graceRateLabel + "）" : ""}`,
+      ]);
+    }
+    if (input.rateChangeLabels && input.rateChangeLabels.length) {
+      loan1Extras.push(["金利変更", input.rateChangeLabels.join(" / ")]);
+    }
+    if (input.prepaymentLabels && input.prepaymentLabels.length) {
+      loan1Extras.push(["繰り上げ返済", input.prepaymentLabels.join(" / ")]);
+    }
+    return `
+      <div class="pdf-doc__section-title">取得条件</div>
+      ${conditionTable(buildAcquisitionRows(input))}
+      <table class="pdf-loan-pair" style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:6px;">
+        <tr>
+          <td style="width:50%;vertical-align:top;padding:0 5px 0 0;">
+            <div class="pdf-doc__section-title">ローン1</div>
+            ${conditionTable(buildLoanTermRows(input.loan1, loan1Extras))}
+          </td>
+          <td style="width:50%;vertical-align:top;padding:0 0 0 5px;">
+            <div class="pdf-doc__section-title">ローン2</div>
+            ${conditionTable(buildLoanTermRows(input.loan2, []))}
+          </td>
+        </tr>
+      </table>
+    `;
+  }
+
+  function buildDualResultsHtml(summary, input) {
+    const F = global.LoanFormat;
+    const totalItems = [
+      ["月額返済の合計（初回）", F.formatYen(summary.firstPayment)],
+      ["総返済額の合計", F.formatYen(summary.totalPayment)],
+      ["総利息の合計", F.formatYen(summary.totalInterest)],
+    ];
+    if (input.grossYield != null) totalItems.push(["表面利回り", F.formatPercent(input.grossYield)]);
+    if (input.repaymentRatio != null) totalItems.push(["返済比率", F.formatRatio(input.repaymentRatio)]);
+    if (summary.payoffMonth) {
+      totalItems.push([
+        "完済までの期間",
+        `${F.formatMonthsToYM(summary.payoffMonth)}　・${summary.payoffMonth}回`,
+      ]);
+    }
+
+    const loan1Items = [
+      ["毎月の返済額（初回）", F.formatYen(input.loan1FirstPayment)],
+      ["総返済額", F.formatYen(input.loan1TotalPayment)],
+    ];
+    const loan2Items = [
+      ["毎月の返済額（初回）", F.formatYen(input.loan2FirstPayment)],
+      ["総返済額", F.formatYen(input.loan2TotalPayment)],
+    ];
+
+    return `
+      <div class="pdf-doc__section-title">合計サマリー</div>
+      <div class="pdf-summary-grid">${pdfSummaryItemsHtml(totalItems)}</div>
+      <table class="pdf-loan-pair" style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:6px;">
+        <tr>
+          <td style="width:50%;vertical-align:top;padding:0 5px 0 0;">
+            <div class="pdf-doc__section-title">ローン1 返済結果</div>
+            <div class="pdf-summary-grid pdf-summary-grid--cols-2">${pdfSummaryItemsHtml(loan1Items)}</div>
+          </td>
+          <td style="width:50%;vertical-align:top;padding:0 0 0 5px;">
+            <div class="pdf-doc__section-title">ローン2 返済結果</div>
+            <div class="pdf-summary-grid pdf-summary-grid--cols-2">${pdfSummaryItemsHtml(loan2Items)}</div>
+          </td>
+        </tr>
+      </table>
+    `;
+  }
+
   function buildSummaryGridHtml(summary, input) {
     const F = global.LoanFormat;
-    const items = [];
-    if (input && input.dual) {
-      items.push(["ローン1 毎月返済（初回）", F.formatYen(input.loan1FirstPayment)]);
-      items.push(["ローン2 毎月返済（初回）", F.formatYen(input.loan2FirstPayment)]);
-      items.push(["合計 毎月返済（初回）", F.formatYen(summary.firstPayment)]);
-    } else {
-      items.push([monthlyPaymentLabel(input), F.formatYen(summary.firstPayment)]);
-    }
-    items.push(["総返済額", F.formatYen(summary.totalPayment)]);
-    items.push(["総利息", F.formatYen(summary.totalInterest)]);
-    if (input && input.grossYield != null) {
-      items.push(["表面利回り", F.formatPercent(input.grossYield)]);
-    }
-    if (input && input.repaymentRatio != null) {
-      items.push(["返済比率", F.formatRatio(input.repaymentRatio)]);
-    }
+    const items = [
+      [monthlyPaymentLabel(input), F.formatYen(summary.firstPayment)],
+      ["総返済額", F.formatYen(summary.totalPayment)],
+      ["総利息", F.formatYen(summary.totalInterest)],
+    ];
+    if (input && input.grossYield != null) items.push(["表面利回り", F.formatPercent(input.grossYield)]);
+    if (input && input.repaymentRatio != null) items.push(["返済比率", F.formatRatio(input.repaymentRatio)]);
     const cols = items.length >= 5 ? "pdf-summary-grid pdf-summary-grid--cols-5" : "pdf-summary-grid";
-    const cells = items
-      .map(([label, value]) => `<div class="pdf-summary-item"><div class="label">${escapeHtml(label)}</div><div class="value">${escapeHtml(value)}</div></div>`)
-      .join("");
-    return `<div class="${cols}">${cells}</div>`;
+    return `<div class="${cols}">${pdfSummaryItemsHtml(items)}</div>`;
   }
 
   function annualPaymentFromSummary(summary) {
@@ -462,27 +534,16 @@
         <div class="pdf-doc__title">バナローン 試算結果サマリー</div>
         <div class="pdf-doc__subtitle">${escapeHtml(todayLabel())}</div>
 
-        <div class="pdf-doc__section-title">取得条件</div>
-        ${conditionTable(buildAcquisitionRows(input))}
         ${
           input.dual
-            ? `<table class="pdf-loan-pair" style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:6px;">
-            <tr>
-              <td style="width:50%;vertical-align:top;padding:0 5px 0 0;">
-                <div class="pdf-doc__section-title">ローン1</div>
-                ${conditionTable(buildTermRows(input))}
-              </td>
-              <td style="width:50%;vertical-align:top;padding:0 0 0 5px;">
-                <div class="pdf-doc__section-title">ローン2</div>
-                ${conditionTable(buildLoan2TermRows(input))}
-              </td>
-            </tr>
-          </table>`
-            : `<div class="pdf-doc__section-title">借入条件</div>${conditionTable(buildTermRows(input))}`
-        }
-
+            ? `${buildDualAcquisitionHtml(input)}${buildDualResultsHtml(summary, input)}`
+            : `<div class="pdf-doc__section-title">取得条件</div>
+        ${conditionTable(buildAcquisitionRows(input))}
+        <div class="pdf-doc__section-title">借入条件</div>
+        ${conditionTable(buildTermRows(input))}
         <div class="pdf-doc__section-title">試算サマリー</div>
-        ${buildSummaryGridHtml(summary, input)}
+        ${buildSummaryGridHtml(summary, input)}`
+        }
 
         <div class="pdf-doc__section-title">金利上昇シナリオ比較</div>
         ${buildScenarioTableHtml(input)}
@@ -569,24 +630,51 @@
     return [years.slice(0, mid), years.slice(mid)];
   }
 
-  function buildYearlyPageHtml(rows, input) {
+  function yearlyTablesHtml(rows, input) {
     const years = buildYearlyRows(rows);
     const compact = years.length > 18;
     const columns = splitYearColumns(years);
-    const tables =
-      columns.length === 1
-        ? yearlyTableHtml(columns[0], input.startMonth, compact)
-        : `<div class="pdf-yearly-columns">${columns
-            .map((col) => yearlyTableHtml(col, input.startMonth, true))
-            .join("")}</div>`;
+    if (columns.length === 1) return yearlyTableHtml(columns[0], input.startMonth, compact);
+    return `<div class="pdf-yearly-columns">${columns
+      .map((col) => yearlyTableHtml(col, input.startMonth, true))
+      .join("")}</div>`;
+  }
+
+  function buildYearlyPageHtml(rows, input, parts) {
+    const dual = !!(input && input.dual && parts && parts.length >= 2);
+    let body;
+    if (dual) {
+      const loan1Years = buildYearlyRows(parts[0].rows || []);
+      const loan2Years = buildYearlyRows(parts[1].rows || []);
+      body = `
+        <div class="pdf-doc__section-title">合計（ローン1 + ローン2）</div>
+        ${yearlyTablesHtml(rows, input)}
+        <table class="pdf-loan-pair" style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:8px;">
+          <tr>
+            <td style="width:50%;vertical-align:top;padding:0 5px 0 0;">
+              <div class="pdf-doc__section-title">ローン1</div>
+              ${yearlyTableHtml(loan1Years, input.startMonth, true)}
+            </td>
+            <td style="width:50%;vertical-align:top;padding:0 0 0 5px;">
+              <div class="pdf-doc__section-title">ローン2</div>
+              ${yearlyTableHtml(loan2Years, input.startMonth, true)}
+            </td>
+          </tr>
+        </table>
+      `;
+    } else {
+      body = `
+        <div class="pdf-doc__section-title">年次償還表</div>
+        ${yearlyTablesHtml(rows, input)}
+      `;
+    }
 
     return `
       <div class="pdf-doc pdf-doc--page2">
         <img class="pdf-doc__logo pdf-doc__logo--small" src="${escapeHtml(logoSrc())}" alt="バナローン" />
         <div class="pdf-doc__title">バナローン 償還表（年次）</div>
         <div class="pdf-doc__subtitle">${escapeHtml(todayLabel())}</div>
-        <div class="pdf-doc__section-title">年次償還表</div>
-        ${tables}
+        ${body}
         ${footerHtml()}
       </div>
     `;
@@ -667,7 +755,7 @@
     });
   }
 
-  async function createSchedulePdf({ rows, summary, input }) {
+  async function createSchedulePdf({ rows, summary, input, parts }) {
     if (!global.jspdf || !global.html2canvas) {
       throw new Error("PDF libraries missing");
     }
@@ -691,7 +779,7 @@
       const firstCanvas = await renderHtmlToCanvas(container, buildFirstPageHtml(input, summary, charts));
       addCanvasAsPage(doc, firstCanvas, margin, pageWidth, pageHeight, true);
 
-      const secondCanvas = await renderHtmlToCanvas(container, buildYearlyPageHtml(rows, input));
+      const secondCanvas = await renderHtmlToCanvas(container, buildYearlyPageHtml(rows, input, parts));
       addCanvasAsPage(doc, secondCanvas, margin, pageWidth, pageHeight, false);
 
       return {
