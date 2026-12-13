@@ -28,6 +28,8 @@
   // ---------------- フォーム <-> state ----------------
   function readFormState() {
     const repaymentType = document.querySelector('input[name="repaymentType"]:checked').value;
+    const loan2RepaymentTypeEl = document.querySelector('input[name="loan2RepaymentType"]:checked');
+    const loan2AmountRaw = el("loan2Amount").value;
     return {
       propertyPrice: Number(el("propertyPrice").value) || 0,
       renovationCost: Number(el("renovationCost").value) || 0,
@@ -37,6 +39,11 @@
       termYears: Number(el("termYears").value) || 0,
       termMonthsExtra: Number(el("termMonthsExtra").value) || 0,
       repaymentType,
+      loan2Amount: loan2AmountRaw === "" ? 0 : Number(loan2AmountRaw) || 0,
+      loan2AnnualRate: Number(el("loan2AnnualRate").value) || 0,
+      loan2TermYears: Number(el("loan2TermYears").value) || 0,
+      loan2TermMonthsExtra: Number(el("loan2TermMonthsExtra").value) || 0,
+      loan2RepaymentType: loan2RepaymentTypeEl ? loan2RepaymentTypeEl.value : "equalPrincipal",
       graceMonths: Number(el("graceMonths").value) || 0,
       graceRate: el("graceRate").value === "" ? null : Number(el("graceRate").value),
       rateChanges: rateChangeRows.map((r) => ({ month: Number(r.month) || 1, annualRatePercent: Number(r.rate) || 0 })),
@@ -51,17 +58,20 @@
   function migrateLegacyState(state) {
     if (!state) return state;
     if (state.ownFunds == null && state.downPayment != null) state.ownFunds = state.downPayment;
-    // 旧共有リンク: la が物件価格へ入る一方、当時の「借入額」フィールド名が残っている場合は物件価格へ寄せる
     if (state.propertyPrice == null && state.loanAmount != null && state.ownFunds != null) {
       state.propertyPrice = state.loanAmount;
       state.loanAmount = null;
     }
-    // 旧仕様（自己資金入力）→ 借入金額 = 取得費用 − 自己資金
     if (state.loanAmount == null && state.propertyPrice != null) {
       const acquisition = (Number(state.propertyPrice) || 0) + (Number(state.renovationCost) || 0);
       const own = Number(state.ownFunds) || 0;
       state.loanAmount = Math.max(acquisition - own, 0);
     }
+    if (state.loan2Amount == null) state.loan2Amount = 0;
+    if (state.loan2AnnualRate == null) state.loan2AnnualRate = state.annualRate != null ? state.annualRate : 3;
+    if (state.loan2TermYears == null) state.loan2TermYears = state.termYears != null ? state.termYears : 20;
+    if (state.loan2TermMonthsExtra == null) state.loan2TermMonthsExtra = state.termMonthsExtra != null ? state.termMonthsExtra : 0;
+    if (state.loan2RepaymentType == null) state.loan2RepaymentType = state.repaymentType || "equalPrincipal";
     return state;
   }
 
@@ -79,6 +89,16 @@
       const radio = document.querySelector(`input[name="repaymentType"][value="${state.repaymentType}"]`);
       if (radio) radio.checked = true;
     }
+    el("loan2Amount").value = state.loan2Amount ? state.loan2Amount : "";
+    if (state.loan2AnnualRate != null) el("loan2AnnualRate").value = state.loan2AnnualRate;
+    if (state.loan2TermYears != null) el("loan2TermYears").value = state.loan2TermYears;
+    if (state.loan2TermMonthsExtra != null) el("loan2TermMonthsExtra").value = state.loan2TermMonthsExtra;
+    if (state.loan2RepaymentType) {
+      const radio2 = document.querySelector(`input[name="loan2RepaymentType"][value="${state.loan2RepaymentType}"]`);
+      if (radio2) radio2.checked = true;
+    }
+    const loan2Panel = el("loan2Panel");
+    if (loan2Panel) loan2Panel.open = Number(state.loan2Amount) > 0;
     if (state.graceMonths != null) el("graceMonths").value = state.graceMonths;
     el("graceRate").value = state.graceRate == null ? "" : state.graceRate;
     if (state.scenarioDelta1 != null) el("scenarioDelta1").value = state.scenarioDelta1;
@@ -198,23 +218,29 @@
     return (Number(state.propertyPrice) || 0) + (Number(state.renovationCost) || 0);
   }
 
-  function ownFundsFrom(state, acquisitionCost) {
-    return Math.max((acquisitionCost != null ? acquisitionCost : acquisitionCostFrom(state)) - (Number(state.loanAmount) || 0), 0);
+  function loan2Active(state) {
+    return (Number(state.loan2Amount) || 0) > 0;
   }
 
-  function buildCalcInput(state, rateOverridePercent) {
-    const acquisitionCost = acquisitionCostFrom(state);
-    const principal = Math.max(Number(state.loanAmount) || 0, 0);
-    const ownFunds = ownFundsFrom(state, acquisitionCost);
-    const termMonths = state.termYears * 12 + state.termMonthsExtra;
-    const delta = rateOverridePercent || 0;
+  function totalLoanAmount(state) {
+    return Math.max(Number(state.loanAmount) || 0, 0) + (loan2Active(state) ? Math.max(Number(state.loan2Amount) || 0, 0) : 0);
+  }
 
+  function ownFundsFrom(state, acquisitionCost) {
+    const acq = acquisitionCost != null ? acquisitionCost : acquisitionCostFrom(state);
+    return Math.max(acq - totalLoanAmount(state), 0);
+  }
+
+  function repaymentTypeLabel(type) {
+    return type === "equalPayment" ? "元利均等返済" : "元金均等返済";
+  }
+
+  function buildLoan1CalcInput(state, rateOverridePercent) {
+    const delta = rateOverridePercent || 0;
     return {
-      acquisitionCost,
-      ownFunds,
-      principal,
+      principal: Math.max(Number(state.loanAmount) || 0, 0),
       annualRatePercent: state.annualRate + delta,
-      termMonths,
+      termMonths: state.termYears * 12 + state.termMonthsExtra,
       repaymentType: state.repaymentType,
       graceMonths: state.graceMonths,
       graceAnnualRatePercent: state.graceRate == null ? null : state.graceRate + delta,
@@ -223,6 +249,57 @@
         .map((r) => ({ month: r.month, annualRatePercent: r.annualRatePercent + delta })),
       prepayments: state.prepayments.filter((p) => p.month >= 1 && p.amount > 0),
     };
+  }
+
+  function buildLoan2CalcInput(state, rateOverridePercent) {
+    if (!loan2Active(state)) return null;
+    const delta = rateOverridePercent || 0;
+    return {
+      principal: Math.max(Number(state.loan2Amount) || 0, 0),
+      annualRatePercent: state.loan2AnnualRate + delta,
+      termMonths: state.loan2TermYears * 12 + state.loan2TermMonthsExtra,
+      repaymentType: state.loan2RepaymentType,
+      graceMonths: 0,
+      graceAnnualRatePercent: null,
+      rateChanges: [],
+      prepayments: [],
+    };
+  }
+
+  function buildCalcBundle(state, rateOverridePercent) {
+    const acquisitionCost = acquisitionCostFrom(state);
+    const loan1 = buildLoan1CalcInput(state, rateOverridePercent);
+    const loan2 = buildLoan2CalcInput(state, rateOverridePercent);
+    const principal = totalLoanAmount(state);
+    const dual = !!loan2;
+    return {
+      acquisitionCost,
+      ownFunds: ownFundsFrom(state, acquisitionCost),
+      principal,
+      dual,
+      loan1,
+      loan2,
+      termMonths: Math.max(loan1.termMonths, loan2 ? loan2.termMonths : 0),
+      annualRatePercent: loan1.annualRatePercent,
+      repaymentType: dual ? "combined" : loan1.repaymentType,
+      graceMonths: loan1.graceMonths,
+      graceAnnualRatePercent: loan1.graceAnnualRatePercent,
+      rateChanges: loan1.rateChanges,
+      prepayments: loan1.prepayments,
+    };
+  }
+
+  /** 後方互換: 単体計算用。シナリオ表などから呼ばれる場合は合算結果を返す */
+  function buildCalcInput(state, rateOverridePercent) {
+    return buildCalcBundle(state, rateOverridePercent);
+  }
+
+  function runCombinedSchedule(state, rateOverridePercent) {
+    const bundle = buildCalcBundle(state, rateOverridePercent);
+    const inputs = [bundle.loan1];
+    if (bundle.loan2) inputs.push(bundle.loan2);
+    const result = window.LoanCalc.generateCombinedSchedule(inputs);
+    return { bundle, result };
   }
 
   function annualPaymentFromSummary(summary) {
@@ -248,12 +325,16 @@
   // ---------------- 描画 ----------------
   function renderSummary(state, calcInput, result) {
     const { summary } = result;
-    const isEqualPayment = state.repaymentType === "equalPayment";
-    // 金利変更イベントや繰り上げ返済があると、元利均等でも返済額が途中で変わるため「初回」を明示する
-    const hasVariability = calcInput.rateChanges.length > 0 || calcInput.prepayments.some((p) => p.type === "reducePayment");
+    const dual = !!calcInput.dual;
+    const isEqualPayment = !dual && state.repaymentType === "equalPayment";
+    const hasVariability =
+      dual ||
+      calcInput.rateChanges.length > 0 ||
+      calcInput.prepayments.some((p) => p.type === "reducePayment") ||
+      state.repaymentType === "equalPrincipal";
 
     const cards = [
-      { label: "借入金額", value: F.formatYen(calcInput.principal) },
+      { label: dual ? "借入合計" : "借入金額", value: F.formatYen(calcInput.principal) },
       { label: isEqualPayment && !hasVariability ? "毎月の返済額" : "毎月の返済額（初回）", value: F.formatYen(summary.firstPayment) },
       { label: "総返済額", value: F.formatYen(summary.totalPayment) },
       { label: "総利息", value: F.formatYen(summary.totalInterest) },
@@ -294,20 +375,24 @@
       { label: `+${state.scenarioDelta3.toFixed(2)}%上昇`, delta: state.scenarioDelta3 },
     ];
     const showRatio = state.monthlyRent > 0;
+    const dual = loan2Active(state);
     const table = el("scenarioTable");
     table.classList.toggle("hide-ratio", !showRatio);
 
     const tbody = table.querySelector("tbody");
     tbody.innerHTML = scenarios
       .map((s) => {
-        const input = buildCalcInput(state, s.delta);
-        const { summary } = window.LoanCalc.generateSchedule(input);
+        const { result } = runCombinedSchedule(state, s.delta);
+        const { summary } = result;
         const annualPay = annualPaymentFromSummary(summary);
         const ratio = repaymentRatio(summary, state.monthlyRent);
+        const rateLabel = dual
+          ? `${F.formatPercent(state.annualRate + s.delta)} / ${F.formatPercent(state.loan2AnnualRate + s.delta)}`
+          : F.formatPercent(state.annualRate + s.delta);
         return `
           <tr>
             <td>${s.label}</td>
-            <td>${F.formatPercent(state.annualRate + s.delta)}</td>
+            <td>${rateLabel}</td>
             <td>${F.formatYen(summary.firstPayment)}</td>
             <td>${F.formatYen(annualPay)}</td>
             <td class="col-ratio">${ratio == null ? "-" : F.formatRatio(ratio)}</td>
@@ -375,7 +460,7 @@
   }
 
   function buildPdfInputSnapshot(state, calcInput) {
-    const repaymentTypeLabel = state.repaymentType === "equalPayment" ? "元利均等返済" : "元金均等返済";
+    const dual = !!calcInput.dual;
     const rateChangeLabels = state.rateChanges
       .filter((r) => r.month >= 1)
       .map((r) => `${r.month}ヶ月目〜 ${F.formatPercent(r.annualRatePercent)}`);
@@ -389,10 +474,25 @@
       acquisitionCost: calcInput.acquisitionCost,
       ownFunds: calcInput.ownFunds,
       principal: calcInput.principal,
+      dual,
       annualRate: state.annualRate,
-      termMonths: calcInput.termMonths,
+      termMonths: calcInput.loan1.termMonths,
       repaymentType: state.repaymentType,
-      repaymentTypeLabel,
+      repaymentTypeLabel: repaymentTypeLabel(state.repaymentType),
+      loan1: {
+        principal: calcInput.loan1.principal,
+        annualRate: state.annualRate,
+        termMonths: calcInput.loan1.termMonths,
+        repaymentTypeLabel: repaymentTypeLabel(state.repaymentType),
+      },
+      loan2: dual
+        ? {
+            principal: calcInput.loan2.principal,
+            annualRate: state.loan2AnnualRate,
+            termMonths: calcInput.loan2.termMonths,
+            repaymentTypeLabel: repaymentTypeLabel(state.loan2RepaymentType),
+          }
+        : null,
       graceMonths: state.graceMonths,
       graceAnnualRatePercent: state.graceRate,
       graceRateLabel: state.graceRate == null ? "" : F.formatPercent(state.graceRate),
@@ -407,23 +507,29 @@
       scenarioDelta1: state.scenarioDelta1,
       scenarioDelta2: state.scenarioDelta2,
       scenarioDelta3: state.scenarioDelta3,
-      hasPaymentVariability: calcInput.rateChanges.length > 0 || calcInput.prepayments.some((p) => p.type === "reducePayment"),
+      hasPaymentVariability:
+        dual ||
+        calcInput.rateChanges.length > 0 ||
+        calcInput.prepayments.some((p) => p.type === "reducePayment") ||
+        state.repaymentType === "equalPrincipal",
     };
   }
 
   function renderLoanAmountReadout(state, calcInput) {
     el("acquisitionCostReadoutValue").textContent = F.formatYen(calcInput.acquisitionCost);
+    el("loanTotalReadoutValue").textContent = F.formatYen(calcInput.principal);
     el("ownFundsReadoutValue").textContent = F.formatYen(calcInput.ownFunds);
+    const formula = el("loanTotalFormula");
+    if (formula) formula.textContent = calcInput.dual ? "ローン1 + ローン2" : "ローン1";
     const warning = el("loanAmountWarning");
-    const exceeds = (Number(state.loanAmount) || 0) > calcInput.acquisitionCost && calcInput.acquisitionCost >= 0;
+    const exceeds = totalLoanAmount(state) > calcInput.acquisitionCost && calcInput.acquisitionCost >= 0;
     warning.hidden = !exceeds;
   }
 
   // ---------------- メイン再計算 ----------------
   function recalcAndRender() {
     const state = readFormState();
-    const calcInput = buildCalcInput(state, 0);
-    const result = window.LoanCalc.generateSchedule(calcInput);
+    const { bundle: calcInput, result } = runCombinedSchedule(state, 0);
 
     renderLoanAmountReadout(state, calcInput);
 
@@ -451,6 +557,10 @@
       "startMonth",
       "termYears",
       "termMonthsExtra",
+      "loan2Amount",
+      "loan2AnnualRate",
+      "loan2TermYears",
+      "loan2TermMonthsExtra",
       "graceMonths",
       "graceRate",
       "scenarioDelta1",
@@ -460,6 +570,7 @@
     ];
     inputIds.forEach((id) => el(id).addEventListener("input", scheduleRecalc));
     document.querySelectorAll('input[name="repaymentType"]').forEach((r) => r.addEventListener("change", scheduleRecalc));
+    document.querySelectorAll('input[name="loan2RepaymentType"]').forEach((r) => r.addEventListener("change", scheduleRecalc));
 
     el("addRateChange").addEventListener("click", addRateChangeRow);
     el("addPrepayment").addEventListener("click", addPrepaymentRow);
@@ -520,6 +631,10 @@
       "startMonth",
       "termYears",
       "termMonthsExtra",
+      "loan2Amount",
+      "loan2AnnualRate",
+      "loan2TermYears",
+      "loan2TermMonthsExtra",
       "graceMonths",
       "graceRate",
       "scenarioDelta1",
@@ -532,6 +647,9 @@
       input.value = input.defaultValue;
     });
     document.querySelectorAll('input[name="repaymentType"]').forEach((r) => {
+      r.checked = r.defaultChecked;
+    });
+    document.querySelectorAll('input[name="loan2RepaymentType"]').forEach((r) => {
       r.checked = r.defaultChecked;
     });
     rateChangeRows = [];

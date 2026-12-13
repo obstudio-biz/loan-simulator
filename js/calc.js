@@ -306,6 +306,67 @@
     };
   }
 
+  /**
+   * 2本の償還表を月ごとに合算する（残高・返済額・利息・元金）。
+   * 片方だけ続いている月は、もう片方を0として足す。
+   */
+  function mergeScheduleResults(resultA, resultB) {
+    const rowsA = (resultA && resultA.rows) || [];
+    const rowsB = (resultB && resultB.rows) || [];
+    if (!rowsA.length) return resultB && resultB.rows ? resultB : { rows: [], summary: emptySummary() };
+    if (!rowsB.length) return resultA;
+
+    const mapA = new Map(rowsA.map((r) => [r.month, r]));
+    const mapB = new Map(rowsB.map((r) => [r.month, r]));
+    const maxMonth = Math.max(rowsA[rowsA.length - 1].month, rowsB[rowsB.length - 1].month);
+    const rows = [];
+
+    for (let month = 1; month <= maxMonth; month++) {
+      const a = mapA.get(month);
+      const b = mapB.get(month);
+      const phaseA = a ? a.phase : null;
+      const phaseB = b ? b.phase : null;
+      let phase = "amortization";
+      if (phaseA === "grace" || phaseB === "grace") {
+        if (phaseA !== "amortization" && phaseB !== "amortization") phase = "grace";
+      }
+      rows.push({
+        month,
+        phase,
+        annualRatePercent: null,
+        payment: round2((a ? a.payment : 0) + (b ? b.payment : 0)),
+        principal: round2((a ? a.principal : 0) + (b ? b.principal : 0)),
+        interest: round2((a ? a.interest : 0) + (b ? b.interest : 0)),
+        prepayment: round2((a ? a.prepayment : 0) + (b ? b.prepayment : 0)),
+        balance: round2((a ? a.balance : 0) + (b ? b.balance : 0)),
+      });
+    }
+
+    const summary = buildSummary(rows, {
+      repaymentType: "combined",
+      principal: ((resultA.summary && resultA.summary.totalPrincipal) || 0) + ((resultB.summary && resultB.summary.totalPrincipal) || 0),
+    });
+    summary.totalPrincipal = round2(
+      ((resultA.summary && resultA.summary.totalPrincipal) || 0) + ((resultB.summary && resultB.summary.totalPrincipal) || 0)
+    );
+    return { rows, summary };
+  }
+
+  function generateCombinedSchedule(loanInputs) {
+    const list = (loanInputs || []).filter((x) => x && x.principal > 0 && x.termMonths > 0);
+    if (list.length === 0) return { rows: [], summary: emptySummary(), parts: [] };
+    if (list.length === 1) {
+      const one = generateSchedule(list[0]);
+      return { rows: one.rows, summary: one.summary, parts: [one] };
+    }
+    const parts = list.map((input) => generateSchedule(input));
+    let merged = parts[0];
+    for (let i = 1; i < parts.length; i++) {
+      merged = mergeScheduleResults(merged, parts[i]);
+    }
+    return { rows: merged.rows, summary: merged.summary, parts };
+  }
+
   const LoanCalc = {
     pmt,
     nper,
@@ -313,6 +374,8 @@
     rateAt,
     buildPrepaymentMap,
     generateSchedule,
+    mergeScheduleResults,
+    generateCombinedSchedule,
   };
 
   if (typeof module !== "undefined" && module.exports) {

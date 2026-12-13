@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>バナローン | 事業融資の返済シミュレーター</title>
 <meta name="description" content="バナローンは事業融資向けの返済シミュレーターです。元利均等・元金均等、据置期間、繰り上げ返済、金利変更、返済比率の比較に対応し、償還表をPDFで出力できます。" />
-<link rel="stylesheet" href="css/style.css?v=20261213d" />
+<link rel="stylesheet" href="css/style.css?v=20261213e" />
 </head>
 <body>
 <header class="app-header">
@@ -35,11 +35,18 @@
           <span class="field__label">リフォーム費用 <span class="field__unit">円・任意</span></span>
           <input type="number" id="renovationCost" inputmode="numeric" enterkeyhint="next" min="0" step="10000" value="" placeholder="未入力なら0円" />
         </label>
-        <label class="field">
-          <span class="field__label">借入金額 <span class="field__unit">円</span></span>
-          <input type="number" id="loanAmount" inputmode="numeric" enterkeyhint="next" min="0" step="10000" value="30000000" />
+        <label class="field field--month">
+          <span class="field__label">借入開始年月 <span class="field__unit">任意</span></span>
+          <span class="field__control">
+            <input type="month" id="startMonth" />
+          </span>
         </label>
       </div>
+
+      <label class="field">
+        <span class="field__label">月額家賃収入 <span class="field__unit">円・任意</span></span>
+        <input type="number" id="monthlyRent" inputmode="numeric" enterkeyhint="done" min="0" step="1000" value="" placeholder="未入力なら返済比率は非表示" />
+      </label>
 
       <div class="loan-amount-readout" id="loanAmountReadout">
         <div class="loan-amount-readout__row">
@@ -51,27 +58,34 @@
         </div>
         <div class="loan-amount-readout__row">
           <div class="loan-amount-readout__text">
+            <span class="loan-amount-readout__label">借入合計</span>
+            <span class="loan-amount-readout__formula" id="loanTotalFormula">ローン1</span>
+          </div>
+          <span class="loan-amount-readout__value" id="loanTotalReadoutValue">30,000,000円</span>
+        </div>
+        <div class="loan-amount-readout__row">
+          <div class="loan-amount-readout__text">
             <span class="loan-amount-readout__label">自己資金</span>
-            <span class="loan-amount-readout__formula">取得費用（物件） − 借入金額</span>
+            <span class="loan-amount-readout__formula">取得費用 − 借入合計</span>
           </div>
           <span class="loan-amount-readout__value" id="ownFundsReadoutValue">0円</span>
         </div>
       </div>
-      <p id="loanAmountWarning" class="field-warning" hidden>借入金額が取得費用（物件）を超えているため、自己資金は0円として表示しています。</p>
+      <p id="loanAmountWarning" class="field-warning" hidden>借入合計が取得費用（物件）を超えているため、自己資金は0円として表示しています。</p>
+    </div>
 
+    <div class="card">
+      <h2 class="card__title">ローン1</h2>
       <div class="field-row">
+        <label class="field">
+          <span class="field__label">借入金額 <span class="field__unit">円</span></span>
+          <input type="number" id="loanAmount" inputmode="numeric" enterkeyhint="next" min="0" step="10000" value="30000000" />
+        </label>
         <label class="field">
           <span class="field__label">年利 <span class="field__unit">%</span></span>
           <input type="number" id="annualRate" inputmode="decimal" enterkeyhint="next" min="0" step="0.01" value="3.00" />
         </label>
-        <label class="field field--month">
-          <span class="field__label">借入開始年月 <span class="field__unit">任意</span></span>
-          <span class="field__control">
-            <input type="month" id="startMonth" />
-          </span>
-        </label>
       </div>
-
       <div class="field-row">
         <label class="field">
           <span class="field__label">返済期間 <span class="field__unit">年</span></span>
@@ -82,15 +96,9 @@
           <input type="number" id="termMonthsExtra" inputmode="numeric" enterkeyhint="next" min="0" max="11" step="1" value="0" />
         </label>
       </div>
-
-      <label class="field">
-        <span class="field__label">月額家賃収入 <span class="field__unit">円・任意</span></span>
-        <input type="number" id="monthlyRent" inputmode="numeric" enterkeyhint="done" min="0" step="1000" value="" placeholder="未入力なら返済比率は非表示" />
-      </label>
-
       <div class="field">
         <span class="field__label">返済方式</span>
-        <div class="segmented" role="radiogroup" aria-label="返済方式">
+        <div class="segmented" role="radiogroup" aria-label="ローン1の返済方式">
           <label class="segmented__option">
             <input type="radio" name="repaymentType" value="equalPayment" />
             <span>元利均等返済</span>
@@ -103,11 +111,49 @@
       </div>
     </div>
 
+    <details class="card card--collapsible" id="loan2Panel">
+      <summary class="card__title">ローン2（任意）</summary>
+      <p class="card__hint">2本立てのときだけ開いて入力してください。借入金額が空または0円なら合算に含めません。</p>
+      <div class="field-row">
+        <label class="field">
+          <span class="field__label">借入金額 <span class="field__unit">円</span></span>
+          <input type="number" id="loan2Amount" inputmode="numeric" enterkeyhint="next" min="0" step="10000" value="" placeholder="未使用なら空欄" />
+        </label>
+        <label class="field">
+          <span class="field__label">年利 <span class="field__unit">%</span></span>
+          <input type="number" id="loan2AnnualRate" inputmode="decimal" enterkeyhint="next" min="0" step="0.01" value="3.00" />
+        </label>
+      </div>
+      <div class="field-row">
+        <label class="field">
+          <span class="field__label">返済期間 <span class="field__unit">年</span></span>
+          <input type="number" id="loan2TermYears" inputmode="numeric" enterkeyhint="next" min="0" step="1" value="20" />
+        </label>
+        <label class="field">
+          <span class="field__label">返済期間（端数） <span class="field__unit">月</span></span>
+          <input type="number" id="loan2TermMonthsExtra" inputmode="numeric" enterkeyhint="next" min="0" max="11" step="1" value="0" />
+        </label>
+      </div>
+      <div class="field">
+        <span class="field__label">返済方式</span>
+        <div class="segmented" role="radiogroup" aria-label="ローン2の返済方式">
+          <label class="segmented__option">
+            <input type="radio" name="loan2RepaymentType" value="equalPayment" />
+            <span>元利均等返済</span>
+          </label>
+          <label class="segmented__option">
+            <input type="radio" name="loan2RepaymentType" value="equalPrincipal" checked />
+            <span>元金均等返済</span>
+          </label>
+        </div>
+      </div>
+    </details>
+
     <div class="summary-grid summary-grid--near-input" id="summaryGridMobile"></div>
 
     <details class="card card--collapsible">
       <summary class="card__title">元金据置期間（任意）</summary>
-      <p class="card__hint">建築中など、元金を返済せず利息のみを支払う期間を設定できます。</p>
+      <p class="card__hint">建築中など、元金を返済せず利息のみを支払う期間を設定できます（ローン1に適用）。</p>
       <div class="field-row">
         <label class="field">
           <span class="field__label">据置期間 <span class="field__unit">月</span></span>
@@ -215,11 +261,11 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="js/calc.js?v=20261213d"></script>
-<script src="js/format.js?v=20261213d"></script>
-<script src="js/share.js?v=20261213d"></script>
-<script src="js/chart.js?v=20261213d"></script>
-<script src="js/pdf.js?v=20261213d"></script>
-<script src="js/app.js?v=20261213d"></script>
+<script src="js/calc.js?v=20261213e"></script>
+<script src="js/format.js?v=20261213e"></script>
+<script src="js/share.js?v=20261213e"></script>
+<script src="js/chart.js?v=20261213e"></script>
+<script src="js/pdf.js?v=20261213e"></script>
+<script src="js/app.js?v=20261213e"></script>
 </body>
 </html>

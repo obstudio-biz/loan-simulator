@@ -23,7 +23,7 @@
   const PDF_CHART_WIDTH = 720;
   const PDF_CHART_HEIGHT = 400;
   const PDF_MAX_RASTER_EDGE_PX = 3200;
-  const PDF_BUILD = "20261213d";
+  const PDF_BUILD = "20261213e";
 
   function html2canvasScale() {
     return PDF_HTML_CAPTURE_SCALE;
@@ -82,17 +82,44 @@
 
   function buildAcquisitionRows(input) {
     const F = global.LoanFormat;
-    return [
+    const rows = [
       ["物件価格", F.formatYen(input.propertyPrice)],
       ["リフォーム費用", F.formatYen(input.renovationCost || 0)],
       ["取得費用（物件）", F.formatYen(input.acquisitionCost)],
-      ["借入金額", F.formatYen(input.principal)],
+      [input.dual ? "借入合計" : "借入金額", F.formatYen(input.principal)],
       ["自己資金", F.formatYen(input.ownFunds)],
     ];
+    if (input.monthlyRent > 0) {
+      rows.push(["月額家賃収入", F.formatYen(input.monthlyRent)]);
+    }
+    return rows;
+  }
+
+  function buildLoanTermRows(loan, titleExtras) {
+    const F = global.LoanFormat;
+    if (!loan) return [];
+    const rows = [
+      ["借入金額", F.formatYen(loan.principal)],
+      ["年利", F.formatPercent(loan.annualRate)],
+      ["返済期間", F.formatMonthsToYM(loan.termMonths)],
+      ["返済方式", loan.repaymentTypeLabel],
+    ];
+    if (titleExtras && titleExtras.length) rows.push(...titleExtras);
+    return rows;
   }
 
   function buildTermRows(input) {
     const F = global.LoanFormat;
+    if (input.dual && input.loan1) {
+      const extras = [];
+      if (input.graceMonths > 0) {
+        extras.push([
+          "元金据置（ローン1）",
+          `${input.graceMonths}ヶ月${input.graceRateLabel ? "（据置金利 " + input.graceRateLabel + "）" : ""}`,
+        ]);
+      }
+      return buildLoanTermRows(input.loan1, extras);
+    }
     const rows = [
       ["年利", F.formatPercent(input.annualRate)],
       ["返済期間", F.formatMonthsToYM(input.termMonths)],
@@ -110,10 +137,12 @@
     if (input.prepaymentLabels && input.prepaymentLabels.length) {
       rows.push(["繰り上げ返済", input.prepaymentLabels.join(" / ")]);
     }
-    if (input.monthlyRent > 0) {
-      rows.push(["月額家賃収入", F.formatYen(input.monthlyRent)]);
-    }
     return rows;
+  }
+
+  function buildLoan2TermRows(input) {
+    if (!(input.dual && input.loan2)) return [];
+    return buildLoanTermRows(input.loan2, []);
   }
 
   function monthlyPaymentLabel(input) {
@@ -153,12 +182,12 @@
     return (annualPaymentFromSummary(summary) / annualRent) * 100;
   }
 
-  function buildScenarioCalcInput(input, delta) {
+  function buildScenarioLoanInputs(input, delta) {
     const grace = input.graceAnnualRatePercent;
-    return {
-      principal: input.principal,
+    const loan1 = {
+      principal: (input.loan1 && input.loan1.principal) || input.principal,
       annualRatePercent: input.annualRate + delta,
-      termMonths: input.termMonths,
+      termMonths: (input.loan1 && input.loan1.termMonths) || input.termMonths,
       repaymentType: input.repaymentType || "equalPayment",
       graceMonths: input.graceMonths || 0,
       graceAnnualRatePercent: grace == null ? null : grace + delta,
@@ -168,9 +197,26 @@
       })),
       prepayments: input.prepayments || [],
     };
+    const list = [loan1];
+    if (input.dual && input.loan2 && input.loan2.principal > 0) {
+      const type =
+        input.loan2.repaymentTypeLabel === "元利均等返済" ? "equalPayment" : "equalPrincipal";
+      list.push({
+        principal: input.loan2.principal,
+        annualRatePercent: input.loan2.annualRate + delta,
+        termMonths: input.loan2.termMonths,
+        repaymentType: type,
+        graceMonths: 0,
+        graceAnnualRatePercent: null,
+        rateChanges: [],
+        prepayments: [],
+      });
+    }
+    return list;
   }
 
   function buildScenarioRows(input) {
+    const F = global.LoanFormat;
     const d1 = Number(input.scenarioDelta1);
     const d2 = Number(input.scenarioDelta2);
     const d3 = Number(input.scenarioDelta3);
@@ -181,10 +227,14 @@
       { label: `+${(Number.isFinite(d3) ? d3 : 0).toFixed(2)}%上昇`, delta: Number.isFinite(d3) ? d3 : 0 },
     ];
     return scenarios.map((s) => {
-      const { summary } = global.LoanCalc.generateSchedule(buildScenarioCalcInput(input, s.delta));
+      const { summary } = global.LoanCalc.generateCombinedSchedule(buildScenarioLoanInputs(input, s.delta));
+      const rateLabel =
+        input.dual && input.loan2
+          ? `${F.formatPercent(input.annualRate + s.delta)} / ${F.formatPercent(input.loan2.annualRate + s.delta)}`
+          : F.formatPercent(input.annualRate + s.delta);
       return {
         label: s.label,
-        rate: input.annualRate + s.delta,
+        rateLabel,
         monthly: summary.firstPayment,
         annual: annualPaymentFromSummary(summary),
         ratio: repaymentRatio(summary, input.monthlyRent),
@@ -213,7 +263,7 @@
       .map((r) => {
         return `<tr>
           <td>${escapeHtml(r.label)}</td>
-          <td>${escapeHtml(F.formatPercent(r.rate))}</td>
+          <td>${escapeHtml(r.rateLabel)}</td>
           <td>${escapeHtml(F.formatYen(r.monthly))}</td>
           <td>${escapeHtml(F.formatYen(r.annual))}</td>
           ${showRatio ? `<td>${escapeHtml(r.ratio == null ? "-" : F.formatRatio(r.ratio))}</td>` : ""}
@@ -413,10 +463,15 @@
             ${conditionTable(buildAcquisitionRows(input))}
           </div>
           <div>
-            <div class="pdf-doc__section-title">借入条件</div>
+            <div class="pdf-doc__section-title">${input.dual ? "ローン1" : "借入条件"}</div>
             ${conditionTable(buildTermRows(input))}
           </div>
         </div>
+        ${
+          input.dual
+            ? `<div class="pdf-doc__section-title">ローン2</div>${conditionTable(buildLoan2TermRows(input))}`
+            : ""
+        }
 
         <div class="pdf-doc__section-title">試算サマリー</div>
         ${buildSummaryGridHtml(summary, input)}

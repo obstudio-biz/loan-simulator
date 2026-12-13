@@ -6,7 +6,7 @@
 (function (global) {
   "use strict";
 
-  const STORAGE_KEY = "loanSimulator.state.v3";
+  const STORAGE_KEY = "loanSimulator.state.v4";
 
   const QUERY_KEY_MAP = {
     propertyPrice: "pr",
@@ -17,6 +17,11 @@
     termYears: "ty",
     termMonthsExtra: "tm",
     repaymentType: "rt",
+    loan2Amount: "l2n",
+    loan2AnnualRate: "l2r",
+    loan2TermYears: "l2y",
+    loan2TermMonthsExtra: "l2m",
+    loan2RepaymentType: "l2t",
     graceMonths: "gm",
     graceRate: "gr",
     rateChanges: "rc",
@@ -31,7 +36,6 @@
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) {
-      // localStorageが使えない環境（プライベートブラウズ等）は無視する
       console.warn("localStorageへの保存に失敗しました", e);
     }
   }
@@ -39,7 +43,10 @@
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      return raw ? JSON.parse(raw) : null;
+      if (raw) return JSON.parse(raw);
+      // 旧キーからの移行
+      const legacy = localStorage.getItem("loanSimulator.state.v3") || localStorage.getItem("loanSimulator.state.v2");
+      return legacy ? JSON.parse(legacy) : null;
     } catch (e) {
       return null;
     }
@@ -65,13 +72,10 @@
 
     const reverseMap = {};
     for (const [key, shortKey] of Object.entries(QUERY_KEY_MAP)) reverseMap[shortKey] = key;
-    // 旧仕様の共有リンクも読み取れるようにする
-    // la = 当時の借入金額 → 物件価格へ、dp/of = 自己資金（適用時に借入額へ換算）
     reverseMap.la = "propertyPrice";
     reverseMap.dp = "ownFunds";
     reverseMap.of = "ownFunds";
 
-    // 認識できるキー（la, ar, rc など）が1つも無ければ、共有リンクではないとみなして無視する
     const hasKnownKey = [...params.keys()].some((k) => !!reverseMap[k]);
     if (!hasKnownKey) return null;
 
@@ -85,7 +89,7 @@
         } catch (e) {
           state[key] = [];
         }
-      } else if (key === "startMonth" || key === "repaymentType") {
+      } else if (key === "startMonth" || key === "repaymentType" || key === "loan2RepaymentType") {
         state[key] = rawValue;
       } else {
         const num = Number(rawValue);
