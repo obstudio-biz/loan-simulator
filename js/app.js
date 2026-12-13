@@ -326,6 +326,9 @@
   function renderSummary(state, calcInput, result) {
     const { summary } = result;
     const dual = !!calcInput.dual;
+    const parts = result.parts || [];
+    const loan1Pay = parts[0] && parts[0].summary ? parts[0].summary.firstPayment : null;
+    const loan2Pay = parts[1] && parts[1].summary ? parts[1].summary.firstPayment : null;
     const isEqualPayment = !dual && state.repaymentType === "equalPayment";
     const hasVariability =
       dual ||
@@ -333,16 +336,27 @@
       calcInput.prepayments.some((p) => p.type === "reducePayment") ||
       state.repaymentType === "equalPrincipal";
 
-    const cards = [
-      { label: dual ? "借入合計" : "借入金額", value: F.formatYen(calcInput.principal) },
-      { label: isEqualPayment && !hasVariability ? "毎月の返済額" : "毎月の返済額（初回）", value: F.formatYen(summary.firstPayment) },
+    const cards = [{ label: dual ? "借入合計" : "借入金額", value: F.formatYen(calcInput.principal) }];
+    if (dual) {
+      cards.push(
+        { label: "ローン1 毎月返済（初回）", value: F.formatYen(loan1Pay) },
+        { label: "ローン2 毎月返済（初回）", value: F.formatYen(loan2Pay) },
+        { label: "合計 毎月返済（初回）", value: F.formatYen(summary.firstPayment) }
+      );
+    } else {
+      cards.push({
+        label: isEqualPayment && !hasVariability ? "毎月の返済額" : "毎月の返済額（初回）",
+        value: F.formatYen(summary.firstPayment),
+      });
+      if (!isEqualPayment || hasVariability) {
+        cards.push({ label: "毎月の返済額（最終回）", value: F.formatYen(summary.lastPayment) });
+      }
+    }
+    cards.push(
       { label: "総返済額", value: F.formatYen(summary.totalPayment) },
       { label: "総利息", value: F.formatYen(summary.totalInterest) },
-      { label: "完済までの期間", value: summary.payoffMonth ? `${F.formatMonthsToYM(summary.payoffMonth)}　・${summary.payoffMonth}回` : "-" },
-    ];
-    if (!isEqualPayment || hasVariability) {
-      cards.splice(2, 0, { label: "毎月の返済額（最終回）", value: F.formatYen(summary.lastPayment) });
-    }
+      { label: "完済までの期間", value: summary.payoffMonth ? `${F.formatMonthsToYM(summary.payoffMonth)}　・${summary.payoffMonth}回` : "-" }
+    );
     const yieldPct = grossYield(state);
     if (yieldPct != null) {
       cards.push({ label: "表面利回り", hint: "年額家賃 ÷ 取得費用", value: F.formatPercent(yieldPct) });
@@ -493,6 +507,14 @@
             repaymentTypeLabel: repaymentTypeLabel(state.loan2RepaymentType),
           }
         : null,
+      loan1FirstPayment:
+        latestResult.parts && latestResult.parts[0] && latestResult.parts[0].summary
+          ? latestResult.parts[0].summary.firstPayment
+          : null,
+      loan2FirstPayment:
+        dual && latestResult.parts && latestResult.parts[1] && latestResult.parts[1].summary
+          ? latestResult.parts[1].summary.firstPayment
+          : null,
       graceMonths: state.graceMonths,
       graceAnnualRatePercent: state.graceRate,
       graceRateLabel: state.graceRate == null ? "" : F.formatPercent(state.graceRate),

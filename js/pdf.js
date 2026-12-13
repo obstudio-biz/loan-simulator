@@ -23,7 +23,7 @@
   const PDF_CHART_WIDTH = 720;
   const PDF_CHART_HEIGHT = 400;
   const PDF_MAX_RASTER_EDGE_PX = 3200;
-  const PDF_BUILD = "20261213f";
+  const PDF_BUILD = "20261213g";
 
   function html2canvasScale() {
     return PDF_HTML_CAPTURE_SCALE;
@@ -153,11 +153,16 @@
 
   function buildSummaryGridHtml(summary, input) {
     const F = global.LoanFormat;
-    const items = [
-      [monthlyPaymentLabel(input), F.formatYen(summary.firstPayment)],
-      ["総返済額", F.formatYen(summary.totalPayment)],
-      ["総利息", F.formatYen(summary.totalInterest)],
-    ];
+    const items = [];
+    if (input && input.dual) {
+      items.push(["ローン1 毎月返済（初回）", F.formatYen(input.loan1FirstPayment)]);
+      items.push(["ローン2 毎月返済（初回）", F.formatYen(input.loan2FirstPayment)]);
+      items.push(["合計 毎月返済（初回）", F.formatYen(summary.firstPayment)]);
+    } else {
+      items.push([monthlyPaymentLabel(input), F.formatYen(summary.firstPayment)]);
+    }
+    items.push(["総返済額", F.formatYen(summary.totalPayment)]);
+    items.push(["総利息", F.formatYen(summary.totalInterest)]);
     if (input && input.grossYield != null) {
       items.push(["表面利回り", F.formatPercent(input.grossYield)]);
     }
