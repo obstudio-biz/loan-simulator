@@ -181,6 +181,47 @@ h1, h2, h3 {
   transform: rotate(0deg);
 }
 
+.card--loan2 {
+  border-style: dashed;
+  border-color: var(--c-accent);
+  background: #fcfaf6;
+}
+
+.card--loan2 .card__title--loan2 {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding-bottom: 0;
+}
+
+.loan2-summary__label {
+  font-weight: 700;
+}
+
+.loan2-summary__label--closed {
+  color: var(--c-accent);
+}
+
+.loan2-summary__label--open {
+  display: none;
+  color: var(--c-text);
+}
+
+.card--loan2[open] .loan2-summary__label--closed {
+  display: none;
+}
+
+.card--loan2[open] .loan2-summary__label--open {
+  display: inline;
+}
+
+.loan2-summary__hint {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--c-muted);
+}
+
 .card__title {
   font-size: 1rem;
   font-weight: 700;

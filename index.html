@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>バナローン | 事業融資の返済シミュレーター</title>
 <meta name="description" content="バナローンは事業融資向けの返済シミュレーターです。元利均等・元金均等、据置期間、繰り上げ返済、金利変更、返済比率の比較に対応し、償還表をPDFで出力できます。" />
-<link rel="stylesheet" href="css/style.css?v=20261213e" />
+<link rel="stylesheet" href="css/style.css?v=20261213f" />
 </head>
 <body>
 <header class="app-header">
@@ -111,9 +111,13 @@
       </div>
     </div>
 
-    <details class="card card--collapsible" id="loan2Panel">
-      <summary class="card__title">ローン2（任意）</summary>
-      <p class="card__hint">2本立てのときだけ開いて入力してください。借入金額が空または0円なら合算に含めません。</p>
+    <details class="card card--collapsible card--loan2" id="loan2Panel">
+      <summary class="card__title card__title--loan2">
+        <span class="loan2-summary__label loan2-summary__label--closed">＋ ローン2を追加</span>
+        <span class="loan2-summary__label loan2-summary__label--open">ローン2</span>
+        <span class="loan2-summary__hint">任意・タップで開閉</span>
+      </summary>
+      <p class="card__hint">借入金額が空または0円なら合算に含めません。使わないときは閉じておいてください。</p>
       <div class="field-row">
         <label class="field">
           <span class="field__label">借入金額 <span class="field__unit">円</span></span>
@@ -261,11 +265,11 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="js/calc.js?v=20261213e"></script>
-<script src="js/format.js?v=20261213e"></script>
-<script src="js/share.js?v=20261213e"></script>
-<script src="js/chart.js?v=20261213e"></script>
-<script src="js/pdf.js?v=20261213e"></script>
-<script src="js/app.js?v=20261213e"></script>
+<script src="js/calc.js?v=20261213f"></script>
+<script src="js/format.js?v=20261213f"></script>
+<script src="js/share.js?v=20261213f"></script>
+<script src="js/chart.js?v=20261213f"></script>
+<script src="js/pdf.js?v=20261213f"></script>
+<script src="js/app.js?v=20261213f"></script>
 </body>
 </html>
