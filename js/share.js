@@ -6,12 +6,12 @@
 (function (global) {
   "use strict";
 
-  const STORAGE_KEY = "loanSimulator.state.v2";
+  const STORAGE_KEY = "loanSimulator.state.v3";
 
   const QUERY_KEY_MAP = {
     propertyPrice: "pr",
     renovationCost: "rf",
-    ownFunds: "of",
+    loanAmount: "ln",
     annualRate: "ar",
     startMonth: "sm",
     termYears: "ty",
@@ -65,9 +65,11 @@
 
     const reverseMap = {};
     for (const [key, shortKey] of Object.entries(QUERY_KEY_MAP)) reverseMap[shortKey] = key;
-    // 旧仕様の共有リンク（la=借入金額, dp=頭金）も読み取れるようにする
+    // 旧仕様の共有リンクも読み取れるようにする
+    // la = 当時の借入金額 → 物件価格へ、dp/of = 自己資金（適用時に借入額へ換算）
     reverseMap.la = "propertyPrice";
     reverseMap.dp = "ownFunds";
+    reverseMap.of = "ownFunds";
 
     // 認識できるキー（la, ar, rc など）が1つも無ければ、共有リンクではないとみなして無視する
     const hasKnownKey = [...params.keys()].some((k) => !!reverseMap[k]);

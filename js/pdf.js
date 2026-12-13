@@ -23,7 +23,7 @@
   const PDF_CHART_WIDTH = 720;
   const PDF_CHART_HEIGHT = 400;
   const PDF_MAX_RASTER_EDGE_PX = 3200;
-  const PDF_BUILD = "20261213c";
+  const PDF_BUILD = "20261213d";
 
   function html2canvasScale() {
     return PDF_HTML_CAPTURE_SCALE;
@@ -86,8 +86,8 @@
       ["物件価格", F.formatYen(input.propertyPrice)],
       ["リフォーム費用", F.formatYen(input.renovationCost || 0)],
       ["取得費用（物件）", F.formatYen(input.acquisitionCost)],
-      ["自己資金", F.formatYen(input.ownFunds)],
       ["借入金額", F.formatYen(input.principal)],
+      ["自己資金", F.formatYen(input.ownFunds)],
     ];
   }
 

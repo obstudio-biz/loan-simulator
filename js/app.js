@@ -31,7 +31,7 @@
     return {
       propertyPrice: Number(el("propertyPrice").value) || 0,
       renovationCost: Number(el("renovationCost").value) || 0,
-      ownFunds: Number(el("ownFunds").value) || 0,
+      loanAmount: Number(el("loanAmount").value) || 0,
       annualRate: Number(el("annualRate").value) || 0,
       startMonth: el("startMonth").value || "",
       termYears: Number(el("termYears").value) || 0,
@@ -50,9 +50,18 @@
 
   function migrateLegacyState(state) {
     if (!state) return state;
-    // 旧仕様（借入金額・頭金）で保存されたデータは、物件価格＝当時の借入金額、自己資金＝当時の頭金として読み替える
-    if (state.propertyPrice == null && state.loanAmount != null) state.propertyPrice = state.loanAmount;
     if (state.ownFunds == null && state.downPayment != null) state.ownFunds = state.downPayment;
+    // 旧共有リンク: la が物件価格へ入る一方、当時の「借入額」フィールド名が残っている場合は物件価格へ寄せる
+    if (state.propertyPrice == null && state.loanAmount != null && state.ownFunds != null) {
+      state.propertyPrice = state.loanAmount;
+      state.loanAmount = null;
+    }
+    // 旧仕様（自己資金入力）→ 借入金額 = 取得費用 − 自己資金
+    if (state.loanAmount == null && state.propertyPrice != null) {
+      const acquisition = (Number(state.propertyPrice) || 0) + (Number(state.renovationCost) || 0);
+      const own = Number(state.ownFunds) || 0;
+      state.loanAmount = Math.max(acquisition - own, 0);
+    }
     return state;
   }
 
@@ -61,7 +70,7 @@
     state = migrateLegacyState(state);
     if (state.propertyPrice != null) el("propertyPrice").value = state.propertyPrice;
     el("renovationCost").value = state.renovationCost ? state.renovationCost : "";
-    if (state.ownFunds != null) el("ownFunds").value = state.ownFunds;
+    if (state.loanAmount != null) el("loanAmount").value = state.loanAmount;
     if (state.annualRate != null) el("annualRate").value = state.annualRate;
     if (state.startMonth != null) el("startMonth").value = state.startMonth;
     if (state.termYears != null) el("termYears").value = state.termYears;
@@ -189,14 +198,20 @@
     return (Number(state.propertyPrice) || 0) + (Number(state.renovationCost) || 0);
   }
 
+  function ownFundsFrom(state, acquisitionCost) {
+    return Math.max((acquisitionCost != null ? acquisitionCost : acquisitionCostFrom(state)) - (Number(state.loanAmount) || 0), 0);
+  }
+
   function buildCalcInput(state, rateOverridePercent) {
     const acquisitionCost = acquisitionCostFrom(state);
-    const principal = Math.max(acquisitionCost - (Number(state.ownFunds) || 0), 0);
+    const principal = Math.max(Number(state.loanAmount) || 0, 0);
+    const ownFunds = ownFundsFrom(state, acquisitionCost);
     const termMonths = state.termYears * 12 + state.termMonthsExtra;
     const delta = rateOverridePercent || 0;
 
     return {
       acquisitionCost,
+      ownFunds,
       principal,
       annualRatePercent: state.annualRate + delta,
       termMonths,
@@ -372,7 +387,7 @@
       propertyPrice: state.propertyPrice,
       renovationCost: state.renovationCost,
       acquisitionCost: calcInput.acquisitionCost,
-      ownFunds: state.ownFunds,
+      ownFunds: calcInput.ownFunds,
       principal: calcInput.principal,
       annualRate: state.annualRate,
       termMonths: calcInput.termMonths,
@@ -398,9 +413,9 @@
 
   function renderLoanAmountReadout(state, calcInput) {
     el("acquisitionCostReadoutValue").textContent = F.formatYen(calcInput.acquisitionCost);
-    el("loanAmountReadoutValue").textContent = F.formatYen(calcInput.principal);
+    el("ownFundsReadoutValue").textContent = F.formatYen(calcInput.ownFunds);
     const warning = el("loanAmountWarning");
-    const exceeds = state.ownFunds > calcInput.acquisitionCost && calcInput.acquisitionCost >= 0;
+    const exceeds = (Number(state.loanAmount) || 0) > calcInput.acquisitionCost && calcInput.acquisitionCost >= 0;
     warning.hidden = !exceeds;
   }
 
@@ -431,7 +446,7 @@
     const inputIds = [
       "propertyPrice",
       "renovationCost",
-      "ownFunds",
+      "loanAmount",
       "annualRate",
       "startMonth",
       "termYears",
@@ -500,7 +515,7 @@
     const ids = [
       "propertyPrice",
       "renovationCost",
-      "ownFunds",
+      "loanAmount",
       "annualRate",
       "startMonth",
       "termYears",
