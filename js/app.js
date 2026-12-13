@@ -482,9 +482,9 @@
           input: snapshot,
         });
         if (result && result.method === "share") {
-          showStatus("共有シートから OneDrive など保存先を選べます。");
+          showStatus(`共有シートから保存できます（約${result.sizeKb || "?"}KB）`);
         } else if (result && result.method === "download") {
-          showStatus("PDFを保存しました。共有から OneDrive に送れます。");
+          showStatus(`PDFを保存しました（約${result.sizeKb || "?"}KB）`);
         }
       } catch (e) {
         console.error(e);

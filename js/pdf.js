@@ -16,13 +16,14 @@
   const DISCLAIMER = "本試算は概算です。実際の金融機関の計算・契約条件とは異なる場合があります。";
   const PDF_WIDTH_PX = 720;
   /** A4に貼る画像の実効解像度（pt→px は 72dpi 基準）。144だと文字が粗く見えるため高めに取る */
-  const PDF_RASTER_DPI = 220;
-  const PDF_JPEG_QUALITY = 0.88;
-  /** 縮小せず引き伸ばすとボケるので、目標DPI以上のピクセル数で撮る（720×2.5 ≒ 1800px） */
-  const PDF_HTML_CAPTURE_SCALE = 2.5;
-  const PDF_CHART_WIDTH = 680;
-  const PDF_CHART_HEIGHT = 380;
-  const PDF_MAX_RASTER_EDGE_PX = 2800;
+  const PDF_RASTER_DPI = 240;
+  const PDF_JPEG_QUALITY = 0.9;
+  /** 縮小せず引き伸ばすとボケるので、目標DPI以上のピクセル数で撮る（720×3 ≒ 2160px） */
+  const PDF_HTML_CAPTURE_SCALE = 3;
+  const PDF_CHART_WIDTH = 720;
+  const PDF_CHART_HEIGHT = 400;
+  const PDF_MAX_RASTER_EDGE_PX = 3200;
+  const PDF_BUILD = "20261213c";
 
   function html2canvasScale() {
     return PDF_HTML_CAPTURE_SCALE;
@@ -553,14 +554,15 @@
     }
     const file = new File([blob], filename, { type: "application/pdf" });
 
+    const sizeKb = Math.round(blob.size / 1024);
     if (isIOS() && global.navigator.share && global.navigator.canShare) {
       try {
         if (global.navigator.canShare({ files: [file] })) {
           await global.navigator.share({ files: [file], title: "バナローン" });
-          return { method: "share" };
+          return { method: "share", sizeKb, build: PDF_BUILD };
         }
       } catch (e) {
-        if (e && e.name === "AbortError") return { method: "share-cancel" };
+        if (e && e.name === "AbortError") return { method: "share-cancel", sizeKb, build: PDF_BUILD };
       }
     }
 
@@ -574,7 +576,7 @@
     a.click();
     document.body.removeChild(a);
     window.setTimeout(() => URL.revokeObjectURL(url), 120000);
-    return { method: "download" };
+    return { method: "download", sizeKb, build: PDF_BUILD };
   }
 
   function waitForImages(root) {
@@ -684,5 +686,6 @@
     buildFirstPageHtml,
     buildYearlyPageHtml,
     buildPdfFilename,
+    PDF_BUILD,
   };
 })(window);
